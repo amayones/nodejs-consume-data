@@ -1,0 +1,56 @@
+const Hapi = require('@hapi/hapi');
+const Got = require('got');
+const {
+    ORDER_SERVICE_PORT = 4000,
+    USER_SERVICE_PORT = 5000,
+} = process.env;
+
+const orderService = `http://localhost:${ORDER_SERVICE_PORT}`;
+const userService = `http://localhost:${USER_SERVICE_PORT}`;
+
+const init = async () => {
+    const server = Hapi.server({
+        port: 3000,
+        host: 'localhost'
+    });
+
+    server.route([
+        {
+            method: 'GET',
+            path: '/{id}',
+            handler: async (request, h) => {
+                const { id } = request.params;
+
+                try {
+                    const [order, user] = await Promise.all([
+                        Got(`${orderService}/${id}`).json(),
+                        Got(`${userService}/${id}`).json(),
+                    ]);
+
+                    return {
+                        id: order.id,
+                        menu: order.menu,
+                        user: user.name,
+                    };
+                } catch (err) {
+                    if (!err.response) throw err;
+
+                    if (err.response.statusCode === 400) {
+                        return h.response({ message: 'bad request' }).code(400);
+                    }
+
+                    if (err.response.statusCode === 404) {
+                        return h.response({ message: 'not found' }).code(404);
+                    }
+
+                    throw err;
+                }
+            },
+        },
+    ]);
+
+    await server.start();
+    console.log(`server sedang berjalan pada ${server.info.uri}`);
+}
+
+init();
